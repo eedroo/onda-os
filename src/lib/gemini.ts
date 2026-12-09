@@ -20,7 +20,33 @@ const TIMEOUT_MS = 25_000
 const TENTATIVAS = 2
 const BACKOFF_MS = 3_000
 
-async function pedirAoGemini(prompt: string): Promise<Response> {
+const SCHEMA_RELATORIO: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    secoes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { titulo: { type: 'string' }, texto: { type: 'string' } },
+        required: ['titulo', 'texto'],
+      },
+    },
+    acoes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          prioridade: { type: 'string', enum: ['P1', 'P2', 'P3'] },
+          texto: { type: 'string' },
+        },
+        required: ['prioridade', 'texto'],
+      },
+    },
+  },
+  required: ['secoes', 'acoes'],
+}
+
+async function pedirAoGemini(prompt: string, responseSchema: Record<string, unknown> = SCHEMA_RELATORIO, temperature = 0.3): Promise<Response> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new Error('GEMINI_API_KEY não configurada')
 
@@ -36,33 +62,9 @@ async function pedirAoGemini(prompt: string): Promise<Response> {
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.3,
+            temperature,
             responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'object',
-              properties: {
-                secoes: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: { titulo: { type: 'string' }, texto: { type: 'string' } },
-                    required: ['titulo', 'texto'],
-                  },
-                },
-                acoes: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      prioridade: { type: 'string', enum: ['P1', 'P2', 'P3'] },
-                      texto: { type: 'string' },
-                    },
-                    required: ['prioridade', 'texto'],
-                  },
-                },
-              },
-              required: ['secoes', 'acoes'],
-            },
+            responseSchema,
           },
         }),
       }
@@ -78,12 +80,17 @@ async function pedirAoGemini(prompt: string): Promise<Response> {
 }
 
 export async function gerarComGemini(prompt: string): Promise<RespostaGemini> {
+  return gerarJsonComGemini<RespostaGemini>(prompt, SCHEMA_RELATORIO)
+}
+
+// Versão genérica: devolve o JSON gerado pelo Gemini segundo o schema dado.
+export async function gerarJsonComGemini<T>(prompt: string, schema: Record<string, unknown>, temperature = 0.3): Promise<T> {
   let res: Response | null = null
   let ultimoErro: unknown = null
 
   for (let tentativa = 1; tentativa <= TENTATIVAS; tentativa++) {
     try {
-      res = await pedirAoGemini(prompt)
+      res = await pedirAoGemini(prompt, schema, temperature)
       if (res.ok || res.status !== 503) break
       ultimoErro = new Error(`Gemini API error: ${res.status} ${await res.text()}`)
     } catch (e) {
@@ -100,5 +107,5 @@ export async function gerarComGemini(prompt: string): Promise<RespostaGemini> {
   const texto = json.candidates?.[0]?.content?.parts?.[0]?.text
   if (!texto) throw new Error('Resposta vazia do Gemini')
 
-  return JSON.parse(texto) as RespostaGemini
+  return JSON.parse(texto) as T
 }

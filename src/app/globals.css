@@ -238,6 +238,10 @@
   .onda-hide-mobile { display: none !important; }
 }
 
+/* Calendário de conteúdo: botão "+" de cada dia só fica evidente ao passar o rato. */
+.onda-dia-conteudo .onda-dia-add { opacity: 0.35; transition: opacity 0.15s; }
+.onda-dia-conteudo:hover .onda-dia-add { opacity: 1; }
+
 /* Impressão / "Guardar como PDF" de relatórios: esconde a navegação e tudo
    o que não faz parte do conteúdo marcado como imprimível. */
 @media print {
