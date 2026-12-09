@@ -6,8 +6,7 @@ import { db } from './firebase'
 
 // ─── Conteúdo / Calendário editorial ────────────────────────────────────────
 // Planeamento mensal das publicações de cada cliente: canais, formatos,
-// datas, copy, media (links do Google Drive, imagens, vídeos) e um fluxo de
-// aprovação com o cliente através de um link público.
+// datas, copy e media (links do Google Drive, imagens, vídeos).
 
 export type CanalId =
   | 'instagram' | 'facebook' | 'linkedin' | 'tiktok' | 'google_business'
@@ -291,118 +290,6 @@ export const planosConteudoService = {
   async set(plano: PlanoConteudo): Promise<void> {
     const { clienteId, ...resto } = plano
     await setDoc(doc(db, 'planosConteudo', clienteId), { ...resto, updatedAt: serverTimestamp() })
-  },
-}
-
-// ─── Aprovação pelo cliente (link público) ──────────────────────────────────
-// Tal como nos briefings, o ID do documento É o token do link público e as
-// publicações são gravadas em snapshot dentro do link — o visitante anónimo
-// só precisa de ler/actualizar ESTE documento, nunca a colecção `publicacoes`.
-
-export interface PublicacaoSnapshot {
-  id: string
-  titulo: string
-  copy?: string
-  canais: CanalId[]
-  formato: FormatoId
-  data?: string
-  hora?: string
-  hashtags?: string
-  cta?: string
-  media?: MediaItem[]
-}
-
-export type DecisaoCliente = 'APROVADO' | 'ALTERACOES'
-
-export interface RespostaAprovacao {
-  decisao: DecisaoCliente
-  comentario?: string
-  data: string // ISO
-  sincronizado?: boolean
-}
-
-export interface AprovacaoLink {
-  id?: string
-  clienteId: string
-  clienteNome: string
-  mes: number
-  ano: number
-  mensagem?: string
-  publicacoes: PublicacaoSnapshot[]
-  respostas: Record<string, RespostaAprovacao>
-  status: 'PENDENTE' | 'RESPONDIDO'
-  createdAt?: Timestamp
-}
-
-function gerarToken(): string {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`
-}
-
-export function snapshotPublicacao(p: Publicacao): PublicacaoSnapshot {
-  return {
-    id: p.id!, titulo: p.titulo, copy: p.copy, canais: p.canais, formato: p.formato,
-    data: p.data, hora: p.hora, hashtags: p.hashtags, cta: p.cta, media: p.media,
-  }
-}
-
-export const aprovacoesService = {
-  async criar(data: Omit<AprovacaoLink, 'id' | 'status' | 'respostas' | 'createdAt'>): Promise<string> {
-    const token = gerarToken()
-    await setDoc(doc(db, 'aprovacoesConteudo', token), {
-      ...JSON.parse(JSON.stringify(data)), // remove undefined dos snapshots
-      respostas: {}, status: 'PENDENTE', createdAt: serverTimestamp(),
-    })
-    return token
-  },
-  async getByToken(token: string): Promise<AprovacaoLink | null> {
-    const snap = await getDoc(doc(db, 'aprovacoesConteudo', token))
-    return snap.exists() ? { id: snap.id, ...snap.data() } as AprovacaoLink : null
-  },
-  async getAll(): Promise<AprovacaoLink[]> {
-    const snap = await getDocs(collection(db, 'aprovacoesConteudo'))
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as AprovacaoLink))
-  },
-  // Usado pela página pública: grava a decisão do cliente para uma publicação.
-  async responder(token: string, publicacaoId: string, resposta: Omit<RespostaAprovacao, 'sincronizado'>): Promise<void> {
-    await updateDoc(doc(db, 'aprovacoesConteudo', token), {
-      [`respostas.${publicacaoId}`]: { ...resposta, sincronizado: false },
-    })
-  },
-  async concluir(token: string): Promise<void> {
-    await updateDoc(doc(db, 'aprovacoesConteudo', token), { status: 'RESPONDIDO' })
-  },
-  async apagar(token: string): Promise<void> {
-    await deleteDoc(doc(db, 'aprovacoesConteudo', token))
-  },
-  // Aplica às publicações as respostas do cliente ainda não sincronizadas:
-  // muda o status (APROVADO / ALTERACOES) e acrescenta o comentário.
-  // Devolve o nº de publicações actualizadas.
-  async sincronizar(links: AprovacaoLink[], publicacoes: Publicacao[]): Promise<number> {
-    let total = 0
-    const porId = new Map(publicacoes.map(p => [p.id, p]))
-    for (const link of links) {
-      const pendentes = Object.entries(link.respostas || {}).filter(([, r]) => !r.sincronizado)
-      if (!pendentes.length) continue
-      const batch = writeBatch(db)
-      const marcar: Record<string, unknown> = {}
-      for (const [pubId, r] of pendentes) {
-        marcar[`respostas.${pubId}.sincronizado`] = true
-        const pub = porId.get(pubId)
-        if (!pub) continue
-        const comentarios = [...(pub.comentarios || [])]
-        if (r.comentario?.trim()) {
-          comentarios.push({ id: gerarId('c'), autor: link.clienteNome, texto: r.comentario.trim(), origem: 'cliente', data: r.data })
-        }
-        const status: PublicacaoStatus = r.decisao === 'APROVADO' ? 'APROVADO' : 'ALTERACOES'
-        batch.update(doc(db, 'publicacoes', pubId), { status, comentarios, updatedAt: serverTimestamp() })
-        pub.status = status
-        pub.comentarios = comentarios
-        total++
-      }
-      batch.update(doc(db, 'aprovacoesConteudo', link.id!), marcar)
-      await batch.commit()
-    }
-    return total
   },
 }
 

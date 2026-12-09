@@ -5,18 +5,18 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Megaphone, Plus, Loader2, ChevronLeft, ChevronRight, CalendarDays, CalendarRange, List, Columns3,
-  KanbanSquare, Grid3x3, Search, Sparkles, Send, Settings2, Download, CopyPlus, Lightbulb, Images, MessageSquare, Clock,
+  KanbanSquare, Grid3x3, Search, Settings2, Download, CopyPlus, Lightbulb, Images, MessageSquare, Clock,
 } from 'lucide-react'
 import { clientesService, usuariosService, type Cliente, type Usuario } from '@/lib/db'
 import {
   CANAIS, CANAL_POR_ID, FORMATOS, STATUS_PUBLICACAO, STATUS_POR_ID, MESES_PT, DIAS_SEMANA_PT,
-  publicacoesService, planosConteudoService, aprovacoesService,
+  publicacoesService, planosConteudoService,
   capaPublicacao, isoData, parseIsoData, pad2, deslocarMeses, formatarDataCurta,
-  type Publicacao, type PlanoConteudo, type AprovacaoLink, type CanalId, type FormatoId, type PublicacaoStatus,
+  type Publicacao, type PlanoConteudo, type CanalId, type FormatoId, type PublicacaoStatus,
 } from '@/lib/conteudo'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PublicacaoEditor } from '@/components/conteudo/PublicacaoEditor'
-import { PlanoConteudoModal, EnviarAprovacaoModal, IdeiasIAModal } from '@/components/conteudo/ConteudoModais'
+import { PlanoConteudoModal } from '@/components/conteudo/ConteudoModais'
 import { PostMockup } from '@/components/conteudo/PostMockup'
 
 type Vista = 'calendario' | 'semana' | 'lista' | 'canal' | 'estado' | 'feed'
@@ -50,7 +50,6 @@ function ConteudoConteudo() {
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [planos, setPlanos] = useState<Record<string, PlanoConteudo>>({})
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
-  const [aprovacoes, setAprovacoes] = useState<AprovacaoLink[]>([])
   const [loading, setLoading] = useState(true)
 
   const [clienteId, setClienteId] = useState(searchParams.get('cliente') || '')
@@ -63,7 +62,7 @@ function ConteudoConteudo() {
   const [busca, setBusca] = useState('')
 
   const [editando, setEditando] = useState<Partial<Publicacao> | null>(null)
-  const [modal, setModal] = useState<'plano' | 'aprovacao' | 'ideias' | null>(null)
+  const [modal, setModal] = useState<'plano' | null>(null)
   const [mostrarIdeias, setMostrarIdeias] = useState(true)
 
   const mes = ref.getMonth() + 1
@@ -84,17 +83,14 @@ function ConteudoConteudo() {
 
   async function load() {
     try {
-      const [p, c, pl, u, a] = await Promise.all([
+      const [p, c, pl, u] = await Promise.all([
         publicacoesService.getAll(), clientesService.getAll(), planosConteudoService.getAll(),
-        usuariosService.getAll().catch(() => [] as Usuario[]), aprovacoesService.getAll(),
+        usuariosService.getAll().catch(() => [] as Usuario[]),
       ])
-      const sincronizadas = await aprovacoesService.sincronizar(a, p).catch(e => { console.error(e); return 0 })
-      if (sincronizadas) toast.info(`${sincronizadas} resposta(s) de aprovação do cliente aplicada(s)`)
-      setPublicacoes(p.map(x => ({ ...x })))
+      setPublicacoes(p)
       setClientes(c.filter(x => x.status !== 'CANCELADO').sort((x, y) => x.empresa.localeCompare(y.empresa)))
       setPlanos(Object.fromEntries(pl.map(x => [x.clienteId, x])))
       setUsuarios(u)
-      setAprovacoes(a)
     } catch (e) { console.error(e); toast.error('Erro ao carregar conteúdos') }
     finally { setLoading(false) }
   }
@@ -189,7 +185,6 @@ function ConteudoConteudo() {
   // ─── Resumo / metas ───
   const contagemStatus = STATUS_PUBLICACAO.map(s => ({ ...s, n: doMes.filter(p => p.status === s.id).length })).filter(s => s.n > 0)
   const metas = planoSel?.metas || []
-  const pendentesAprovacao = aprovacoes.filter(a => (!clienteId || a.clienteId === clienteId) && a.status === 'PENDENTE' && Object.keys(a.respostas || {}).length < a.publicacoes.length)
 
   const semanaIni = inicioSemana(ref)
   const semanaFim = new Date(semanaIni.getFullYear(), semanaIni.getMonth(), semanaIni.getDate() + 6)
@@ -201,8 +196,6 @@ function ConteudoConteudo() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-base)' }}>
       <PageHeader title="Conteúdo" icon={Megaphone} subtitle="Calendário editorial e planeamento de publicações dos clientes"
         actions={<>
-          <button onClick={() => clienteSel ? setModal('ideias') : toast.error('Escolhe um cliente primeiro')} className="btn btn-ghost" style={{ color: 'var(--accent-purple)' }}><Sparkles size={13} /> Ideias IA</button>
-          <button onClick={() => clienteSel ? setModal('aprovacao') : toast.error('Escolhe um cliente primeiro')} className="btn btn-ghost"><Send size={13} /> Aprovação</button>
           <button onClick={() => abrirNova()} className="btn btn-primary"><Plus size={13} /> Nova publicação</button>
         </>} />
 
@@ -315,12 +308,6 @@ function ConteudoConteudo() {
               </div>
             </div>
           )}
-          {pendentesAprovacao.length > 0 && (
-            <button onClick={() => clienteSel ? setModal('aprovacao') : undefined} className="card" style={{ padding: '10px 14px', textAlign: 'left', cursor: clienteSel ? 'pointer' : 'default', borderColor: 'var(--accent-purple)' }}>
-              <div style={{ fontSize: 11, color: 'var(--accent-purple)' }}>A aguardar o cliente</div>
-              <div style={{ fontSize: 20, fontWeight: 600, color: 'var(--accent-purple)' }}>{pendentesAprovacao.length} <span style={{ fontSize: 11, fontWeight: 400 }}>link(s)</span></div>
-            </button>
-          )}
         </div>
 
         {vista === 'calendario' && (
@@ -344,16 +331,6 @@ function ConteudoConteudo() {
       )}
       {modal === 'plano' && clienteSel && (
         <PlanoConteudoModal cliente={clienteSel} plano={planoSel} onClose={() => setModal(null)} onSaved={p => setPlanos(prev => ({ ...prev, [p.clienteId]: p }))} />
-      )}
-      {modal === 'aprovacao' && clienteSel && (
-        <EnviarAprovacaoModal cliente={clienteSel} mes={mes} ano={ano}
-          publicacoes={publicacoes.filter(p => p.clienteId === clienteId && p.data?.startsWith(chaveMes))}
-          linksExistentes={aprovacoes} onClose={() => setModal(null)}
-          onCriado={(l, ids) => { setAprovacoes(prev => [...prev, l]); setPublicacoes(prev => prev.map(p => ids.includes(p.id!) ? { ...p, status: 'APROVACAO_CLIENTE' } : p)) }}
-          onApagado={token => setAprovacoes(prev => prev.filter(a => a.id !== token))} />
-      )}
-      {modal === 'ideias' && clienteSel && (
-        <IdeiasIAModal cliente={clienteSel} plano={planoSel} mes={mes} ano={ano} onClose={() => setModal(null)} onCriadas={() => { setLoading(true); load() }} />
       )}
     </div>
   )

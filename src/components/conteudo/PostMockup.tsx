@@ -6,7 +6,7 @@ import { CANAL_POR_ID, FORMATOS, type CanalId, type FormatoId, type MediaItem } 
 import { MediaThumb } from './MediaPreview'
 
 // Simulação simplificada de como a publicação aparece em cada rede — serve
-// para rever visualmente copy + media antes de enviar para aprovação.
+// para rever visualmente copy + media antes de mostrar ao cliente.
 export function PostMockup({
   canal, formato, clienteNome, copy, hashtags, cta, media, linkDestino,
 }: {

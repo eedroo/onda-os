@@ -69,23 +69,9 @@ Em **Operações → Conteúdo** (`/conteudo`) planeiam-se as publicações mens
 - **Publicação:** título, copy geral + copy específica por canal, hashtags, CTA, link de destino, formato, canais, data/hora, pilar, campanha, responsável, checklist, comentários e notas internas.
 - **Media / Google Drive:** cola links do Drive (ficheiros ou pastas), imagens, vídeos ou YouTube — a pré-visualização é automática. Os ficheiros do Drive têm de estar partilhados como *"Qualquer pessoa com o link"*.
 - **Plano de conteúdo por cliente:** metas mensais por canal, pilares, tom de voz, público-alvo, hashtags e checklist padrão.
-- **Aprovação do cliente:** gera um link público (`/aprovacao/{token}`) onde o cliente aprova ou pede alterações em cada publicação; as respostas são aplicadas automaticamente ao abrir o calendário.
-- **IA (Gemini):** gerar variações de copy e ideias para o mês (usa `GEMINI_API_KEY`).
 - **Extras:** banco de ideias (publicações sem data), duplicar o mês anterior, exportar CSV.
 
-### Regras do Firestore necessárias
-
-As colecções `publicacoes` e `planosConteudo` seguem as mesmas regras das restantes (utilizador autenticado).
-Para o link público de aprovação funcionar sem login, acrescenta às regras:
-
-```
-match /aprovacoesConteudo/{token} {
-  allow get: if true;                       // ler UM link pelo token (sem list)
-  allow update: if request.auth != null
-    || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas', 'status']);
-  allow list, create, delete: if request.auth != null;
-}
-```
+As colecções `publicacoes` e `planosConteudo` seguem as mesmas regras das restantes (só utilizadores autenticados).
 
 ## 📁 Estrutura
 

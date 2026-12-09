@@ -34,7 +34,7 @@ export function MediaThumb({ item, style }: { item: MediaItem; style?: React.CSS
   )
 }
 
-// Pré-visualização completa (editor, página de aprovação).
+// Pré-visualização completa (usada no editor).
 export function MediaPreview({ item, altura = 260 }: { item: MediaItem; altura?: number }) {
   const [erro, setErro] = useState(false)
   const caixa: React.CSSProperties = {

@@ -3,10 +3,9 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import {
-  X, Loader2, Trash2, Copy, Sparkles, Plus, ArrowUp, ArrowDown, Link2, Check,
+  X, Loader2, Trash2, Copy, Plus, ArrowUp, ArrowDown, Link2, Check,
   MessageSquare, ListChecks, FileText, Image as ImageIcon, StickyNote, ExternalLink, CopyPlus,
 } from 'lucide-react'
-import { auth } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import type { Cliente, Usuario } from '@/lib/db'
 import {
@@ -52,8 +51,6 @@ export function PublicacaoEditor({
   const [novoComentario, setNovoComentario] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [confirmarApagar, setConfirmarApagar] = useState(false)
-  const [iaLoading, setIaLoading] = useState(false)
-  const [variacoes, setVariacoes] = useState<{ copy: string; hashtags: string; cta: string }[]>([])
 
   const cliente = clientes.find(c => c.id === pub.clienteId)
   const plano = pub.clienteId ? planos[pub.clienteId] : undefined
@@ -102,32 +99,6 @@ export function PublicacaoEditor({
     if (j < 0 || j >= lista.length) return
     ;[lista[i], lista[j]] = [lista[j], lista[i]]
     set('media', lista)
-  }
-
-  async function gerarCopyIA() {
-    if (!pub.titulo?.trim()) { toast.error('Escreve primeiro o título/tema da publicação'); return }
-    if (!auth.currentUser) return
-    setIaLoading(true)
-    setVariacoes([])
-    try {
-      const token = await auth.currentUser.getIdToken()
-      const res = await fetch('/api/conteudo/ia', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          modo: 'copy', cliente: cliente?.empresa || pub.clienteNome || '', titulo: pub.titulo,
-          briefing: [pub.notasInternas, pub.copy].filter(Boolean).join('\n'),
-          canais: (canalCopy === 'geral' ? canais : [canalCopy]).map(c => CANAL_POR_ID[c].label),
-          formato: FORMATOS[pub.formato as FormatoId]?.label, pilar: pub.pilar,
-          tomDeVoz: plano?.tomDeVoz, publicoAlvo: plano?.publicoAlvo, cta: pub.cta,
-        }),
-      })
-      const json = await res.json()
-      if (!json.ok) throw new Error(json.erro)
-      setVariacoes(json.variacoes || [])
-    } catch (e) {
-      toast.error(`Não foi possível gerar: ${e instanceof Error ? e.message : 'erro'}`)
-    } finally { setIaLoading(false) }
   }
 
   function adicionarComentario() {
@@ -290,9 +261,6 @@ export function PublicacaoEditor({
                           marcado={!!pub.copyPorCanal?.[c]?.trim()} />
                       ))}
                     </div>
-                    <button type="button" onClick={gerarCopyIA} disabled={iaLoading} className="btn btn-ghost" style={{ color: 'var(--accent-purple)' }}>
-                      {iaLoading ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} Gerar com IA
-                    </button>
                   </div>
                   <textarea className="input" rows={9} value={copyAtual} onChange={e => setCopyAtual(e.target.value)}
                     placeholder={canalCopy === 'geral' ? 'Escreve a copy da publicação…' : `Copy específica para ${CANAL_POR_ID[canalCopy].label} (vazio = usa a copy geral)`}
@@ -304,23 +272,6 @@ export function PublicacaoEditor({
                     </span>
                   </div>
                 </div>
-
-                {variacoes.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, backgroundColor: 'var(--pill-purple-bg)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--accent-purple)' }}>Sugestões da IA — clica para usar</span>
-                      <button type="button" onClick={() => setVariacoes([])} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-purple)' }}><X size={12} /></button>
-                    </div>
-                    {variacoes.map((v, i) => (
-                      <button key={i} type="button" onClick={() => { setCopyAtual(v.copy); set('hashtags', v.hashtags); if (!pub.cta) set('cta', v.cta); setVariacoes([]) }}
-                        style={{ textAlign: 'left', fontSize: 11, padding: 10, borderRadius: 6, border: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card)', color: 'var(--text-secondary)', cursor: 'pointer', whiteSpace: 'pre-wrap', lineHeight: 1.45 }}>
-                        {v.copy}
-                        <div style={{ marginTop: 6, color: 'var(--accent-blue)' }}>{v.hashtags}</div>
-                        <div style={{ marginTop: 4, color: 'var(--text-faint)' }}>CTA: {v.cta}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
 
                 <div><label style={labelStyle}>Hashtags</label><textarea className="input" rows={2} value={pub.hashtags || ''} onChange={e => set('hashtags', e.target.value)} placeholder="#marketing #portugal" style={{ resize: 'vertical' }} /></div>
                 <div className="onda-grid-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -409,7 +360,7 @@ export function PublicacaoEditor({
 
             {aba === 'comentarios' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {(pub.comentarios || []).length === 0 && <div style={{ fontSize: 12, color: 'var(--text-faint)', textAlign: 'center', padding: 16 }}>Sem comentários. Os comentários do cliente na página de aprovação aparecem aqui.</div>}
+                {(pub.comentarios || []).length === 0 && <div style={{ fontSize: 12, color: 'var(--text-faint)', textAlign: 'center', padding: 16 }}>Sem comentários. Usa-os para registar o feedback da equipa e do cliente.</div>}
                 {(pub.comentarios || []).map(c => (
                   <div key={c.id} style={{ padding: '8px 10px', borderRadius: 8, backgroundColor: c.origem === 'cliente' ? 'var(--pill-amber-bg)' : 'var(--bg-input)', borderLeft: `2px solid ${c.origem === 'cliente' ? 'var(--accent-amber)' : 'var(--accent-blue)'}` }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-faint)', marginBottom: 3 }}>

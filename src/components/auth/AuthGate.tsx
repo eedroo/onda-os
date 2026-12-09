@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth'
 import { Sidebar } from '@/components/layout/Sidebar'
 
 const ROTAS_PUBLICAS = ['/login', '/registar']
-const PREFIXOS_PUBLICOS = ['/briefing/', '/aprovacao/']
+const PREFIXOS_PUBLICOS = ['/briefing/']
 
 function TelaCentral({ children }: { children: React.ReactNode }) {
   return (
@@ -29,7 +29,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (loading) return
     if (!user && !rotaPublica) router.replace('/login')
     // Só redireciona para fora de /login e /registar quando já autenticado —
-    // rotas como /briefing/{token} ou /aprovacao/{token} devem ficar visíveis mesmo com sessão activa.
+    // rotas como /briefing/{token} devem ficar visíveis mesmo com sessão activa.
     if (user && perfil && perfil.role !== 'PENDENTE' && rotaAuth) router.replace('/')
   }, [loading, user, perfil, rotaAuth, rotaPublica, router])
 
