@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { Loader2, ExternalLink, Kanban, Plus, Edit, Trash2, Star, CheckSquare, TrendingUp, ClipboardList, Copy, Check, X } from 'lucide-react'
+import { Loader2, ExternalLink, Kanban, Plus, Edit, Trash2, Star, CheckSquare, TrendingUp, ClipboardList, Copy, Check, X, Megaphone } from 'lucide-react'
 import Link from 'next/link'
 import {
   clientesService, projetosService, tarefasService, categoriasService, kpiValoresService,
@@ -224,6 +224,7 @@ export default function ClientePage() {
         onBack={() => router.back()}
         actions={<>
           <EnviarBriefingButton clienteId={id} nomeAssociado={cliente.empresa} />
+          <Link href={`/conteudo?cliente=${id}`} className="btn btn-ghost"><Megaphone size={13} /> Conteúdo</Link>
           <Link href={`/clientes/${id}/editar`} className="btn btn-ghost"><Edit size={13} /> Editar</Link>
           <Link href={`/projetos/novo?cliente=${id}`} className="btn btn-primary"><Plus size={13} /> Novo projeto</Link>
         </>}

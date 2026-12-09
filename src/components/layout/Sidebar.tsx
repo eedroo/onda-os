@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import {
   Home, BarChart2, Users, ClipboardCheck, Calendar,
   FileText, PenLine, Briefcase, Kanban, CheckSquare,
-  Coins, BookOpen, Bot, Wrench, Settings, Sun, Moon, LogOut, LineChart, X, ClipboardList, Bell, BellOff, FileBarChart
+  Coins, BookOpen, Bot, Wrench, Settings, Sun, Moon, LogOut, LineChart, X, ClipboardList, Bell, BellOff, FileBarChart, Megaphone
 } from 'lucide-react'
 import { useTheme } from '@/components/ui/ThemeProvider'
 import { useAuth } from '@/lib/auth'
@@ -35,6 +35,7 @@ const nav = [
       { href: '/clientes',       icon: Briefcase,      label: 'Clientes' },
       { href: '/projetos',       icon: Kanban,         label: 'Projetos' },
       { href: '/tarefas',        icon: CheckSquare,    label: 'Tarefas' },
+      { href: '/conteudo',       icon: Megaphone,      label: 'Conteúdo' },
     ]
   },
   {

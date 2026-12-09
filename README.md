@@ -61,6 +61,18 @@ NEXT_PUBLIC_FIREBASE_APP_ID
 
 ---
 
+## 📣 Módulo Conteúdo (calendário editorial)
+
+Em **Operações → Conteúdo** (`/conteudo`) planeiam-se as publicações mensais dos clientes:
+
+- **Vistas:** mês (com arrastar-e-largar entre dias), semana, lista, por canal, por estado (kanban) e feed (grelha estilo Instagram).
+- **Publicação:** título, copy geral + copy específica por canal, hashtags, CTA, link de destino, formato, canais, data/hora, pilar, campanha, responsável, checklist, comentários e notas internas.
+- **Media / Google Drive:** cola links do Drive (ficheiros ou pastas), imagens, vídeos ou YouTube — a pré-visualização é automática. Os ficheiros do Drive têm de estar partilhados como *"Qualquer pessoa com o link"*.
+- **Plano de conteúdo por cliente:** metas mensais por canal, pilares, tom de voz, público-alvo, hashtags e checklist padrão.
+- **Extras:** banco de ideias (publicações sem data), duplicar o mês anterior, exportar CSV.
+
+As colecções `publicacoes` e `planosConteudo` seguem as mesmas regras das restantes (só utilizadores autenticados).
+
 ## 📁 Estrutura
 
 ```
