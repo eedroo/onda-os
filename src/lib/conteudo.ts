@@ -276,6 +276,13 @@ export const publicacoesService = {
     ids.forEach(id => batch.update(doc(db, 'publicacoes', id), { status, updatedAt: serverTimestamp() }))
     await batch.commit()
   },
+  async apagarVarias(ids: string[]): Promise<void> {
+    for (let i = 0; i < ids.length; i += 400) {
+      const batch = writeBatch(db)
+      ids.slice(i, i + 400).forEach(id => batch.delete(doc(db, 'publicacoes', id)))
+      await batch.commit()
+    }
+  },
 }
 
 export const planosConteudoService = {

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import {
   Megaphone, Plus, Loader2, ChevronLeft, ChevronRight, CalendarDays, CalendarRange, List, Columns3,
   KanbanSquare, Grid3x3, Search, Settings2, Download, Upload, CopyPlus, Lightbulb, Images, MessageSquare, Clock,
-  AlertTriangle, CheckCircle2,
+  AlertTriangle, CheckCircle2, Trash2, X,
 } from 'lucide-react'
 import { clientesService, usuariosService, type Cliente, type Usuario } from '@/lib/db'
 import {
@@ -68,6 +68,8 @@ function ConteudoConteudo() {
   const [previaImportacao, setPreviaImportacao] = useState<LinhaImportada[] | null>(null)
   const [guardandoImportacao, setGuardandoImportacao] = useState(false)
   const inputCsvRef = useRef<HTMLInputElement>(null)
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
+  const [apagandoSelecao, setApagandoSelecao] = useState(false)
   const [mostrarIdeias, setMostrarIdeias] = useState(true)
 
   const mes = ref.getMonth() + 1
@@ -78,6 +80,9 @@ function ConteudoConteudo() {
     if (v && VISTAS.some(x => x.id === v)) setVista(v)
   }, [])
   useEffect(() => { localStorage.setItem(CHAVE_VISTA, vista) }, [vista])
+  // A seleção só é visível na vista Lista — limpa ao sair de lá para não
+  // ficarem publicações "seleccionadas" escondidas sem o utilizador saber.
+  useEffect(() => { if (vista !== 'lista') setSelecionados(new Set()) }, [vista])
 
   useEffect(() => {
     const url = clienteId ? `/conteudo?cliente=${clienteId}` : '/conteudo'
@@ -218,6 +223,36 @@ function ConteudoConteudo() {
     }
   }
 
+  function alternarSelecao(id: string) {
+    setSelecionados(prev => {
+      const s = new Set(prev)
+      if (s.has(id)) s.delete(id); else s.add(id)
+      return s
+    })
+  }
+
+  function limparSelecao() {
+    setSelecionados(new Set())
+  }
+
+  async function apagarSelecionadas() {
+    if (!selecionados.size) return
+    const n = selecionados.size
+    if (!confirm(`Apagar ${n} publicaç${n === 1 ? 'ão' : 'ões'}? Esta ação não pode ser desfeita.`)) return
+    setApagandoSelecao(true)
+    try {
+      await publicacoesService.apagarVarias(Array.from(selecionados))
+      setPublicacoes(prev => prev.filter(p => !selecionados.has(p.id!)))
+      toast.success(`${n} publicaç${n === 1 ? 'ão apagada' : 'ões apagadas'}`)
+      limparSelecao()
+    } catch (e) {
+      console.error(e)
+      toast.error('Erro ao apagar as publicações')
+    } finally {
+      setApagandoSelecao(false)
+    }
+  }
+
   function navegar(dir: -1 | 1) {
     if (vista === 'semana') setRef(r => new Date(r.getFullYear(), r.getMonth(), r.getDate() + 7 * dir))
     else setRef(r => new Date(r.getFullYear(), r.getMonth() + dir, 1))
@@ -355,6 +390,16 @@ function ConteudoConteudo() {
           )}
         </div>
 
+        {vista === 'lista' && selecionados.size > 0 && (
+          <div className="card" style={{ padding: '8px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, borderColor: 'var(--accent-red)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{selecionados.size} selecionada{selecionados.size === 1 ? '' : 's'}</span>
+            <button onClick={apagarSelecionadas} disabled={apagandoSelecao} className="btn btn-danger" style={{ fontSize: 11 }}>
+              {apagandoSelecao ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Apagar selecionadas
+            </button>
+            <button onClick={limparSelecao} className="btn btn-ghost" style={{ fontSize: 11 }}><X size={12} /> Limpar seleção</button>
+          </div>
+        )}
+
         {vista === 'calendario' && (
           <div style={{ display: 'grid', gridTemplateColumns: mostrarIdeias ? 'minmax(0,1fr) 230px' : 'minmax(0,1fr)', gap: 14, alignItems: 'start' }} className="onda-grid-stack">
             <VistaCalendario mes={mes} ano={ano} pubs={doMes} onAbrir={p => setEditando(p)} onNova={data => abrirNova({ data })} onMover={(id, data) => mover(id, { data, ...(publicacoes.find(p => p.id === id)?.status === 'IDEIA' ? { status: 'RASCUNHO' as PublicacaoStatus } : {}) })} mostrarCliente={!clienteId}
@@ -363,7 +408,10 @@ function ConteudoConteudo() {
           </div>
         )}
         {vista === 'semana' && <VistaSemana inicio={semanaIni} pubs={filtradas} onAbrir={p => setEditando(p)} onNova={data => abrirNova({ data })} onMover={(id, data) => mover(id, { data })} mostrarCliente={!clienteId} />}
-        {vista === 'lista' && <VistaLista pubs={ordenar(doMes)} ideias={ideias} onAbrir={p => setEditando(p)} onStatus={(id, status) => mover(id, { status })} mostrarCliente={!clienteId} />}
+        {vista === 'lista' && (
+          <VistaLista pubs={ordenar(doMes)} ideias={ideias} onAbrir={p => setEditando(p)} onStatus={(id, status) => mover(id, { status })} mostrarCliente={!clienteId}
+            selecionados={selecionados} onAlternarSelecao={alternarSelecao} onSelecionarTodos={ids => setSelecionados(new Set(ids))} />
+        )}
         {vista === 'canal' && <VistaPorCanal pubs={ordenar(doMes)} canais={filtroCanal ? [filtroCanal] : (metas.length ? metas.map(m => m.canal) : CANAIS.map(c => c.id).filter(c => doMes.some(p => p.canais.includes(c))))} onAbrir={p => setEditando(p)} mostrarCliente={!clienteId} />}
         {vista === 'estado' && <VistaPorEstado pubs={ordenar([...doMes, ...ideias])} onAbrir={p => setEditando(p)} onStatus={(id, status) => mover(id, { status })} mostrarCliente={!clienteId} />}
         {vista === 'feed' && <VistaFeed pubs={filtradas} clienteSel={clienteSel} canal={filtroCanal || 'instagram'} onAbrir={p => setEditando(p)} />}
@@ -629,8 +677,9 @@ function VistaSemana({ inicio, pubs, onAbrir, onNova, onMover, mostrarCliente }:
 const th: CSSProperties = { fontSize: 10, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'left', padding: '8px 10px', fontWeight: 500, borderBottom: '1px solid var(--border-subtle)', whiteSpace: 'nowrap' }
 const td: CSSProperties = { fontSize: 12, color: 'var(--text-secondary)', padding: '8px 10px', borderBottom: '1px solid var(--border-subtle)', verticalAlign: 'middle' }
 
-function VistaLista({ pubs, ideias, onAbrir, onStatus, mostrarCliente }: {
+function VistaLista({ pubs, ideias, onAbrir, onStatus, mostrarCliente, selecionados, onAlternarSelecao, onSelecionarTodos }: {
   pubs: Publicacao[]; ideias: Publicacao[]; onAbrir: (p: Publicacao) => void; onStatus: (id: string, s: PublicacaoStatus) => void; mostrarCliente: boolean
+  selecionados: Set<string>; onAlternarSelecao: (id: string) => void; onSelecionarTodos: (ids: string[]) => void
 }) {
   const grupos: { data: string; itens: Publicacao[] }[] = []
   pubs.forEach(p => {
@@ -638,10 +687,15 @@ function VistaLista({ pubs, ideias, onAbrir, onStatus, mostrarCliente }: {
     if (ultimo?.data === p.data) ultimo.itens.push(p)
     else grupos.push({ data: p.data!, itens: [p] })
   })
+  const todosIds = [...pubs, ...ideias].map(p => p.id!)
+  const todosSelecionados = todosIds.length > 0 && todosIds.every(id => selecionados.has(id))
   const linha = (p: Publicacao) => {
     const capa = capaPublicacao(p)
     return (
       <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => onAbrir(p)}>
+        <td style={{ ...td, width: 30 }} onClick={e => e.stopPropagation()}>
+          <input type="checkbox" checked={selecionados.has(p.id!)} onChange={() => onAlternarSelecao(p.id!)} style={{ cursor: 'pointer' }} />
+        </td>
         <td style={{ ...td, width: 54 }}>
           <div style={{ width: 40, height: 40, borderRadius: 6, overflow: 'hidden', backgroundColor: 'var(--bg-input)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -672,6 +726,7 @@ function VistaLista({ pubs, ideias, onAbrir, onStatus, mostrarCliente }: {
   }
   const cabecalho = (
     <tr>
+      <th style={th}><input type="checkbox" checked={todosSelecionados} onChange={() => onSelecionarTodos(todosSelecionados ? [] : todosIds)} style={{ cursor: 'pointer' }} /></th>
       <th style={th} /><th style={th}>Hora</th><th style={th}>Publicação</th>{mostrarCliente && <th style={th}>Cliente</th>}
       <th style={th}>Canais</th><th style={th}>Formato</th><th style={th}>Pilar</th><th style={th}>Estado</th>
     </tr>
@@ -682,10 +737,10 @@ function VistaLista({ pubs, ideias, onAbrir, onStatus, mostrarCliente }: {
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
           <thead>{cabecalho}</thead>
           <tbody>
-            {grupos.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: 'var(--text-faint)', padding: 30 }} colSpan={8}>Sem publicações neste mês</td></tr>}
+            {grupos.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: 'var(--text-faint)', padding: 30 }} colSpan={9}>Sem publicações neste mês</td></tr>}
             {grupos.map(g => (
               <Fragment key={`g-${g.data}`}>
-                <tr><td colSpan={8} style={{ ...td, backgroundColor: 'var(--bg-input)', fontSize: 11, fontWeight: 600, color: 'var(--text-primary)', textTransform: 'capitalize' }}>{formatarDataCurta(g.data)} <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>· {g.itens.length}</span></td></tr>
+                <tr><td colSpan={9} style={{ ...td, backgroundColor: 'var(--bg-input)', fontSize: 11, fontWeight: 600, color: 'var(--text-primary)', textTransform: 'capitalize' }}>{formatarDataCurta(g.data)} <span style={{ fontWeight: 400, color: 'var(--text-faint)' }}>· {g.itens.length}</span></td></tr>
                 {g.itens.map(linha)}
               </Fragment>
             ))}
