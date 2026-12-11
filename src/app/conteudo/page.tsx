@@ -1,11 +1,12 @@
 'use client'
 
-import { Fragment, Suspense, useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Megaphone, Plus, Loader2, ChevronLeft, ChevronRight, CalendarDays, CalendarRange, List, Columns3,
-  KanbanSquare, Grid3x3, Search, Settings2, Download, CopyPlus, Lightbulb, Images, MessageSquare, Clock,
+  KanbanSquare, Grid3x3, Search, Settings2, Download, Upload, CopyPlus, Lightbulb, Images, MessageSquare, Clock,
+  AlertTriangle, CheckCircle2,
 } from 'lucide-react'
 import { clientesService, usuariosService, type Cliente, type Usuario } from '@/lib/db'
 import {
@@ -14,9 +15,10 @@ import {
   capaPublicacao, isoData, parseIsoData, pad2, deslocarMeses, formatarDataCurta,
   type Publicacao, type PlanoConteudo, type CanalId, type FormatoId, type PublicacaoStatus,
 } from '@/lib/conteudo'
+import { prepararImportacaoCSV, type LinhaImportada } from '@/lib/conteudoImportCsv'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { PublicacaoEditor } from '@/components/conteudo/PublicacaoEditor'
-import { PlanoConteudoModal } from '@/components/conteudo/ConteudoModais'
+import { PlanoConteudoModal, Modal } from '@/components/conteudo/ConteudoModais'
 import { PostMockup } from '@/components/conteudo/PostMockup'
 
 type Vista = 'calendario' | 'semana' | 'lista' | 'canal' | 'estado' | 'feed'
@@ -63,6 +65,9 @@ function ConteudoConteudo() {
 
   const [editando, setEditando] = useState<Partial<Publicacao> | null>(null)
   const [modal, setModal] = useState<'plano' | null>(null)
+  const [previaImportacao, setPreviaImportacao] = useState<LinhaImportada[] | null>(null)
+  const [guardandoImportacao, setGuardandoImportacao] = useState(false)
+  const inputCsvRef = useRef<HTMLInputElement>(null)
   const [mostrarIdeias, setMostrarIdeias] = useState(true)
 
   const mes = ref.getMonth() + 1
@@ -175,6 +180,44 @@ function ConteudoConteudo() {
     URL.revokeObjectURL(a.href)
   }
 
+  function escolherFicheiroCsv() {
+    inputCsvRef.current?.click()
+  }
+
+  function ficheiroCsvSelecionado(e: ChangeEvent<HTMLInputElement>) {
+    const ficheiro = e.target.files?.[0]
+    e.target.value = '' // permite voltar a escolher o mesmo ficheiro depois
+    if (!ficheiro) return
+    const leitor = new FileReader()
+    leitor.onload = () => {
+      const texto = typeof leitor.result === 'string' ? leitor.result : ''
+      const linhas = prepararImportacaoCSV(texto, clientes, clienteId || undefined)
+      if (!linhas.length) { toast.error('Não encontrei linhas de dados neste CSV'); return }
+      setPreviaImportacao(linhas)
+    }
+    leitor.onerror = () => toast.error('Não foi possível ler o ficheiro')
+    leitor.readAsText(ficheiro, 'utf-8')
+  }
+
+  async function confirmarImportacao() {
+    if (!previaImportacao) return
+    const validas = previaImportacao.map(l => l.publicacao).filter((p): p is NonNullable<typeof p> => p !== null)
+    if (!validas.length) return
+    setGuardandoImportacao(true)
+    try {
+      await publicacoesService.criarVarias(validas)
+      toast.success(`${validas.length} publicações importadas`)
+      setPreviaImportacao(null)
+      setLoading(true)
+      load()
+    } catch (e) {
+      console.error(e)
+      toast.error('Erro ao importar o CSV')
+    } finally {
+      setGuardandoImportacao(false)
+    }
+  }
+
   function navegar(dir: -1 | 1) {
     if (vista === 'semana') setRef(r => new Date(r.getFullYear(), r.getMonth(), r.getDate() + 7 * dir))
     else setRef(r => new Date(r.getFullYear(), r.getMonth() + dir, 1))
@@ -256,6 +299,8 @@ function ConteudoConteudo() {
           )}
           <div style={{ flex: 1 }} />
           {clienteSel && <button onClick={duplicarMesAnterior} className="btn btn-ghost" title="Copiar as publicações do mês anterior para este mês"><CopyPlus size={12} /> Duplicar mês anterior</button>}
+          <input ref={inputCsvRef} type="file" accept=".csv,text/csv" onChange={ficheiroCsvSelecionado} style={{ display: 'none' }} />
+          <button onClick={escolherFicheiroCsv} className="btn btn-ghost" title="Importar de um CSV (ex: plano feito fora da app)"><Upload size={12} /> Importar CSV</button>
           <button onClick={exportarCSV} className="btn btn-ghost" title="Exportar para Excel/Sheets"><Download size={12} /> CSV</button>
         </div>
       </div>
@@ -331,6 +376,51 @@ function ConteudoConteudo() {
       )}
       {modal === 'plano' && clienteSel && (
         <PlanoConteudoModal cliente={clienteSel} plano={planoSel} onClose={() => setModal(null)} onSaved={p => setPlanos(prev => ({ ...prev, [p.clienteId]: p }))} />
+      )}
+      {previaImportacao && (
+        <Modal
+          titulo={<><Upload size={15} /> Importar CSV</>}
+          onClose={() => !guardandoImportacao && setPreviaImportacao(null)}
+          largura={640}
+          rodape={<>
+            <button onClick={() => setPreviaImportacao(null)} disabled={guardandoImportacao} className="btn btn-ghost">Cancelar</button>
+            <button onClick={confirmarImportacao} disabled={guardandoImportacao || !previaImportacao.some(l => l.publicacao)} className="btn btn-primary">
+              {guardandoImportacao ? <Loader2 size={12} className="animate-spin" /> : null}
+              Importar {previaImportacao.filter(l => l.publicacao).length} publicaç{previaImportacao.filter(l => l.publicacao).length === 1 ? 'ão' : 'ões'}
+            </button>
+          </>}
+        >
+          <div style={{ display: 'flex', gap: 14, marginBottom: 14, fontSize: 12 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--accent-green)' }}>
+              <CheckCircle2 size={13} /> {previaImportacao.filter(l => l.publicacao).length} prontas a importar
+            </span>
+            {previaImportacao.some(l => !l.publicacao) && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--accent-red)' }}>
+                <AlertTriangle size={13} /> {previaImportacao.filter(l => !l.publicacao).length} ignoradas
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 360, overflowY: 'auto' }}>
+            {previaImportacao.map(l => (
+              <div key={l.linha} style={{
+                display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 10px', borderRadius: 6, fontSize: 11.5,
+                backgroundColor: l.publicacao ? 'var(--bg-input)' : 'color-mix(in srgb, var(--accent-red) 8%, var(--bg-input))',
+              }}>
+                <span style={{ color: 'var(--text-faint)', flexShrink: 0, minWidth: 28 }}>#{l.linha}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>
+                    {l.publicacao ? l.publicacao.titulo : <span style={{ color: 'var(--accent-red)' }}>Linha ignorada</span>}
+                  </div>
+                  {l.avisos.length > 0 && (
+                    <div style={{ color: l.publicacao ? 'var(--accent-amber)' : 'var(--accent-red)', marginTop: 2 }}>
+                      {l.avisos.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
       )}
     </div>
   )
